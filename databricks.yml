@@ -1,0 +1,36 @@
+# Databricks Asset Bundle: the same pipeline as a Databricks job on serverless compute, with Unity Catalog.
+#
+#   databricks auth login --host https://<your-workspace>.cloud.databricks.com   # Free Edition works
+#   databricks bundle validate
+#   databricks bundle deploy -t dev
+#   databricks bundle run -t dev paylake_demo_data     # generate the demo deliveries into the landing Volume
+#   databricks bundle run -t dev paylake_daily --params batch_date=2026-10-01
+bundle:
+  name: paylake
+
+include:
+  - resources/*.yml
+
+artifacts:
+  paylake_wheel:
+    type: whl
+    build: python -m pip wheel --no-deps -w dist .
+    path: .
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the bronze/silver/vault/gold/ops schemas
+    default: workspace   # Free Edition's default catalog; use a dedicated catalog in a real workspace
+
+targets:
+  dev:
+    mode: development    # prefixes resources with [dev <user>] and pauses schedules
+    default: true
+
+  prod:
+    mode: production
+    variables:
+      catalog: paylake
+    permissions:
+      - group_name: data-engineers
+        level: CAN_MANAGE

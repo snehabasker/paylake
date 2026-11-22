@@ -1,0 +1,114 @@
+# Azure DevOps: CI on every PR, deploy to Databricks dev on main, then prod behind a manual approval.
+#
+# One-time setup in Azure DevOps:
+#   * Library > variable group `paylake-databricks` with DATABRICKS_HOST and DATABRICKS_TOKEN (secret)
+#     (in a real company: a service principal + workload identity federation instead of a token)
+#   * Pipelines > Environments: `paylake-dev`, and `paylake-prod` with an "Approvals" check
+trigger:
+  branches:
+    include: [main]
+pr:
+  branches:
+    include: [main]
+
+variables:
+  PYTHON_VERSION: "3.11"
+
+stages:
+  - stage: CI
+    displayName: Lint and test
+    jobs:
+      - job: lint
+        displayName: Ruff
+        pool: {vmImage: ubuntu-latest}
+        steps:
+          - task: UsePythonVersion@0
+            inputs: {versionSpec: "$(PYTHON_VERSION)"}
+          - script: pip install "ruff>=0.6" && ruff check src tests airflow
+            displayName: ruff check
+
+      - job: pipeline_tests
+        displayName: Spark + Delta pipeline tests
+        pool: {vmImage: ubuntu-latest}
+        timeoutInMinutes: 30
+        steps:
+          - script: docker build -t paylake:ci .
+            displayName: Build Spark runtime image
+          - script: >
+              docker run --rm -v $(Build.SourcesDirectory):/app paylake:ci
+              pytest -p no:cacheprovider --junitxml=/app/test-results.xml
+            displayName: pytest (generator, silver, vault, marts, SQL)
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs: {testResultsFiles: test-results.xml, testRunTitle: paylake pipeline tests}
+
+      - job: dag_tests
+        displayName: Airflow DAG integrity
+        pool: {vmImage: ubuntu-latest}
+        steps:
+          - script: docker compose build airflow && docker compose run --rm airflow-test
+            displayName: DagBag import + structure tests
+
+      - job: bundle_validate
+        displayName: Databricks bundle validate
+        pool: {vmImage: ubuntu-latest}
+        variables:
+          - group: paylake-databricks
+        steps:
+          - script: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+            displayName: Install Databricks CLI
+          - script: databricks bundle validate -t dev
+            displayName: databricks bundle validate
+            env:
+              DATABRICKS_HOST: $(DATABRICKS_HOST)
+              DATABRICKS_TOKEN: $(DATABRICKS_TOKEN)
+
+  - stage: DeployDev
+    displayName: Deploy to Databricks (dev)
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: paylake-databricks
+    jobs:
+      - deployment: deploy_dev
+        environment: paylake-dev
+        pool: {vmImage: ubuntu-latest}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs: {versionSpec: "$(PYTHON_VERSION)"}
+                - script: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+                  displayName: Install Databricks CLI
+                - script: databricks bundle deploy -t dev
+                  displayName: databricks bundle deploy (dev)
+                  env:
+                    DATABRICKS_HOST: $(DATABRICKS_HOST)
+                    DATABRICKS_TOKEN: $(DATABRICKS_TOKEN)
+
+  - stage: DeployProd
+    displayName: Deploy to Databricks (prod)
+    dependsOn: DeployDev
+    condition: succeeded()
+    variables:
+      - group: paylake-databricks
+    jobs:
+      - deployment: deploy_prod
+        environment: paylake-prod   # approval check configured on the environment
+        pool: {vmImage: ubuntu-latest}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs: {versionSpec: "$(PYTHON_VERSION)"}
+                - script: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+                  displayName: Install Databricks CLI
+                - script: databricks bundle deploy -t prod
+                  displayName: databricks bundle deploy (prod)
+                  env:
+                    DATABRICKS_HOST: $(DATABRICKS_HOST)
+                    DATABRICKS_TOKEN: $(DATABRICKS_TOKEN)

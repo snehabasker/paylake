@@ -1,0 +1,48 @@
+# Local platform:
+#   docker compose run --rm spark paylake generate          # upstream deliveries -> /data/landing
+#   docker compose run --rm spark paylake run-all           # whole pipeline, no orchestrator
+#   docker compose up airflow                               # or orchestrate it: http://localhost:8080
+#   docker compose run --rm spark pytest                    # pipeline tests
+#   docker compose run --rm airflow-test                    # DAG integrity tests
+services:
+  spark:
+    build: .
+    image: paylake:dev
+    volumes:
+      - ./:/app
+      - paylake-data:/data
+    environment:
+      PAYLAKE_DATA: /data
+
+  airflow:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    image: paylake-airflow:dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./src:/opt/paylake/src
+      - paylake-data:/data
+    environment:
+      PAYLAKE_DATA: /data
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # local only: no login
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: "10"
+    command: >
+      bash -c "airflow db migrate
+      && airflow pools set spark_local 1 'one local Spark JVM at a time (embedded Derby metastore)'
+      && airflow standalone"
+
+  airflow-test:
+    image: paylake-airflow:dev
+    depends_on: []
+    volumes:
+      - ./airflow:/opt/paylake/airflow
+    working_dir: /opt/paylake
+    entrypoint: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "airflow/tests"]
+
+volumes:
+  paylake-data:

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paylake"
+version = "0.1.0"
+description = "Retail-bank payments lakehouse: PySpark + Delta medallion, Data Vault 2.0, Kimball marts, Airflow, Databricks."
+requires-python = ">=3.10"
+readme = "README.md"
+dependencies = []  # pyspark/delta come from the runtime (Databricks) or the 'local' extra
+
+[project.optional-dependencies]
+local = ["pyspark==3.5.3", "delta-spark==3.2.1"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+paylake = "paylake.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

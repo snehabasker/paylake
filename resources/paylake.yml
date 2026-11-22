@@ -1,0 +1,117 @@
+resources:
+  schemas:
+    landing:
+      catalog_name: ${var.catalog}
+      name: landing
+      comment: Raw upstream deliveries (files) in a Unity Catalog Volume
+    bronze: {catalog_name: "${var.catalog}", name: bronze, comment: "As delivered; append-only (Auto Loader)"}
+    silver: {catalog_name: "${var.catalog}", name: silver, comment: "Typed, deduplicated, quarantined"}
+    vault:  {catalog_name: "${var.catalog}", name: vault,  comment: "Raw Data Vault 2.0 (hubs, links, satellites)"}
+    gold:   {catalog_name: "${var.catalog}", name: gold,   comment: "Kimball star schema"}
+    ops:    {catalog_name: "${var.catalog}", name: ops,    comment: "Data-quality results"}
+
+  volumes:
+    landing_files:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: files
+      volume_type: MANAGED
+
+  jobs:
+    paylake_daily:
+      name: paylake-daily
+      description: bronze -> silver -> Data Vault -> Kimball marts, with quality gates (mirrors the Airflow DAG)
+      max_concurrent_runs: 1          # history (SCD2, satellites) must load in date order
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Europe/Amsterdam
+        pause_status: PAUSED
+      parameters:
+        - name: batch_date
+          default: "{{job.trigger.time.iso_date}}"
+      environments:
+        - environment_key: paylake
+          spec:
+            client: "2"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: bronze_ingest
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "bronze"]
+        - task_key: silver
+          depends_on: [{task_key: bronze_ingest}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "silver", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: dq_silver
+          depends_on: [{task_key: silver}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "check", "--layer", "silver", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: vault_hubs
+          depends_on: [{task_key: dq_silver}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "vault", "--part", "hubs", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: vault_links
+          depends_on: [{task_key: vault_hubs}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "vault", "--part", "links", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: vault_sats
+          depends_on: [{task_key: vault_links}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "vault", "--part", "sats", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: dq_vault
+          depends_on: [{task_key: vault_sats}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "check", "--layer", "vault", "--date", "{{job.parameters.batch_date}}"]
+        - task_key: gold_marts
+          depends_on: [{task_key: dq_vault}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "gold"]
+        - task_key: dq_gold
+          depends_on: [{task_key: gold_marts}]
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "check", "--layer", "gold", "--date", "{{job.parameters.batch_date}}"]
+
+    paylake_demo_data:
+      name: paylake-demo-data
+      description: Write the synthetic upstream deliveries into the landing Volume (run once)
+      environments:
+        - environment_key: paylake
+          spec:
+            client: "2"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: generate
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "generate", "--days", "14"]
