@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
 
 from paylake.config import LAYERS, Settings, data_root, is_databricks
 
@@ -48,3 +48,14 @@ def ensure_schemas(spark: SparkSession, s: Settings) -> None:
 
 def table_exists(spark: SparkSession, name: str) -> bool:
     return spark.catalog.tableExists(name)
+
+
+def cached(df: DataFrame) -> DataFrame:
+    """Cache locally. A no-op on Databricks: serverless compute rejects DataFrame caching, and callers only cache
+    to avoid recomputation, never for correctness."""
+    return df if is_databricks() else df.cache()
+
+
+def release(df: DataFrame) -> None:
+    if not is_databricks():
+        df.unpersist()

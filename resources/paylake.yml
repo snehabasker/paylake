@@ -115,3 +115,21 @@ resources:
             package_name: paylake
             entry_point: paylake
             parameters: ["--catalog", "${var.catalog}", "generate", "--days", "14"]
+
+    paylake_backfill:
+      name: paylake-backfill
+      description: Load every landed batch in date order in one task, with the same quality gates as the daily job
+      max_concurrent_runs: 1
+      environments:
+        - environment_key: paylake
+          spec:
+            client: "2"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: run_all
+          environment_key: paylake
+          python_wheel_task:
+            package_name: paylake
+            entry_point: paylake
+            parameters: ["--catalog", "${var.catalog}", "run-all"]

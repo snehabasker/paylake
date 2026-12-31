@@ -11,3 +11,5 @@ derby.log
 spark-warehouse/
 airflow/logs/
 .env
+genie/.spaces.json
+azure_agent/drafts/

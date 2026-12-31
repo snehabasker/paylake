@@ -1,0 +1,170 @@
+{
+ "variant": "curated",
+ "run_at": "2026-12-31T07:02:21+00:00",
+ "questions": 20,
+ "correct": 20,
+ "wrong": 0,
+ "error": 0,
+ "results": [
+  {
+   "id": "q01",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(*) AS total_payments FROM `workspace`.`gold`.`fct_payments`",
+   "text": "There are **41,906 payments** in total, regardless of their status. This figure includes all payment records in the dataset.",
+   "seconds": 10.8
+  },
+  {
+   "id": "q02",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT SUM(`amount_eur`) AS total_spend_eur FROM `workspace`.`gold`.`fct_payments` WHERE `status` <> 'reversed' AND `amount_eur` IS NOT NULL",
+   "text": "The **total spend in EUR** is **3,367,274.78 EUR** based on all payments that were not reversed. This value represents the sum of all valid payment transactions in the dataset.",
+   "seconds": 10.9
+  },
+  {
+   "id": "q03",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT SUM(`amount_eur`) AS total_revenue_eur FROM `workspace`.`gold`.`fct_payments` WHERE `status` = 'settled' AND `amount_eur` IS NOT NULL",
+   "text": "The total merchant revenue in EUR, based on settled payments, is **\u20ac3,000,778.60**. This figure includes all merchants, regardless of their master data status.",
+   "seconds": 10.9
+  },
+  {
+   "id": "q04",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT `channel`, COUNT(`payment_id`) AS payment_count FROM `workspace`.`gold`.`fct_payments` WHERE `channel` IS NOT NULL GROUP BY `channel` ORDER BY payment_count DESC",
+   "text": "The number of payments per channel are as follows:\n- **ecom:** 10,533 payments\n- **pos:** 10,492 payments\n- **ideal:** 10,477 payments\n- **contactless:** 10,404 payments\n\nThe **ecom** channel has the highest payment count, while **contactless** has the lowest among the listed channels.",
+   "seconds": 11.0
+  },
+  {
+   "id": "q05",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT `channel`, ROUND(try_divide(100.0 * SUM(CASE WHEN `status` = 'reversed' THEN 1 ELSE 0 END),COUNT(*)), 2) AS reversal_rate_percent FROM `workspace`.`gold`.`fct_payments` WHERE `channel` IS NOT NULL GROUP BY `channel`",
+   "text": "The **reversal rate per channel** as a percentage with two decimals is as follows:\n- **contactless:** 1.50%\n- **pos:** 1.40%\n- **ecom:** 1.45%\n- **ideal:** 1.32%\n\nAmong the channels shown, **contactless** has the highest reversal rate, while **ideal** has the lowest.",
+   "seconds": 13.1
+  },
+  {
+   "id": "q06",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "WITH merchant_revenue AS (SELECT `dim_merchant`.`merchant_id`, SUM(`fct_payments`.`amount_eur`) AS revenue_eur FROM `workspace`.`gold`.`fct_payments` JOIN `workspace`.`gold`.`dim_merchant` ON `fct_payments`.`merchant_key` = `dim_merchant`.`merchant_key` WHERE `fct_payments`.`status` = 'settled' GROUP BY `dim_merchant`.`merchant_id`) SELECT merchant_id, revenue_eur FROM merchant_revenue ORDER BY revenue_eur DESC LIMIT 5",
+   "text": "The 5 merchants with the highest revenue are listed below, showing their merchant ID and revenue in EUR:\n- **M00083**: \u20ac40,464.39\n- **M00070**: \u20ac39,459.07\n- **M00039**: \u20ac38,581.83\n- **M00266**: \u20ac37,383.12\n- **M00167**: \u20ac36,417.57\nMerchant M00083 has the highest revenue among those listed.",
+   "seconds": 15.5
+  },
+  {
+   "id": "q07",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(DISTINCT `customer_id`) AS customer_count FROM `workspace`.`gold`.`dim_customer` WHERE `is_current` = true;",
+   "text": "There are **2,118 customers** in the current customer database (where is_current = true).",
+   "seconds": 10.8
+  },
+  {
+   "id": "q08",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT `city`, COUNT(DISTINCT `customer_id`) AS customers\nFROM `workspace`.`gold`.`dim_customer`\nWHERE `is_current` = true AND `city` IS NOT NULL\nGROUP BY `city`",
+   "text": "There are 15 cities where customers currently live, with the number of customers in each city ranging from **122** in Zwolle to **161** in Delft. \nSome of the cities with the highest current customer counts are:\n- **Delft:** 161\n- **Tilburg:** 154\n- **Rotterdam:** 151\n- **Utrecht:** 150\n- **Haarlem:** 148\n\nDelft has the largest current customer population, while Zwolle has the smallest among the listed cities.",
+   "seconds": 10.8
+  },
+  {
+   "id": "q09",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(DISTINCT customer_id) AS customers_changed FROM (SELECT customer_id FROM `workspace`.`gold`.`dim_customer` WHERE city IS NOT NULL AND segment IS NOT NULL GROUP BY customer_id HAVING COUNT(DISTINCT city) > 1 OR COUNT(DISTINCT segment) > 1)",
+   "text": "A total of **360 customers** have changed either their city or segment at least once. This count is based on customers who have more than one distinct city or segment recorded in the data.",
+   "seconds": 10.5
+  },
+  {
+   "id": "q10",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT c.segment, SUM(f.amount_eur) AS spend_eur\nFROM `workspace`.`gold`.`fct_payments` f\nJOIN `workspace`.`gold`.`dim_customer` c ON f.customer_sk = c.customer_sk\nWHERE f.status <> 'reversed' AND c.segment IS NOT NULL\nGROUP BY c.segment\nORDER BY spend_eur DESC",
+   "text": "Spend in EUR by customer segment at the time of payment is as follows:\n- **Retail**: \u20ac2,607,586.77\n- **Premium**: \u20ac510,580.70\n- **Business**: \u20ac249,107.31\n\nThe **retail segment** has the highest spend, followed by premium and business segments.",
+   "seconds": 13.1
+  },
+  {
+   "id": "q11",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT dc_today.city, SUM(fp.amount_eur) AS spend_eur\nFROM `workspace`.`gold`.`fct_payments` fp\nJOIN `workspace`.`gold`.`dim_customer` dc ON fp.customer_sk = dc.customer_sk\nJOIN `workspace`.`gold`.`dim_customer` dc_today ON dc.customer_id = dc_today.customer_id AND dc_today.is_current = true\nWHERE fp.status <> 'reversed' AND dc_today.city IS NOT NULL\nGROUP BY dc_today.city\nORDER BY spend_eur DESC",
+   "text": "Spend in EUR by the city where customers live today ranges from **\u20ac190,474.46** in Zwolle to **\u20ac248,480.55** in Tilburg. The top five cities by spend are:\n- **Tilburg:** \u20ac248,480.55\n- **Rotterdam:** \u20ac246,893.03\n- **Delft:** \u20ac241,872.99\n- **Haarlem:** \u20ac240,546.06\n- **Den Haag:** \u20ac240,051.31\n\nTilburg has the highest spend, while Zwolle has the lowest among the listed cities.",
+   "seconds": 13.1
+  },
+  {
+   "id": "q12",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT `channel`, ROUND(AVG(`hours_to_settle`), 1) AS avg_hours_to_settle FROM `workspace`.`gold`.`fct_payments` WHERE `hours_to_settle` IS NOT NULL AND `channel` IS NOT NULL GROUP BY `channel` ORDER BY `channel`",
+   "text": "The **average number of hours from authorisation to settlement** per channel ranges from **34.6 to 34.8 hours**. The values are very consistent across all channels. Examples include:\n- **Contactless:** 34.6 hours\n- **Ecom:** 34.8 hours\n- **Ideal:** 34.7 hours\n- **POS:** 34.7 hours",
+   "seconds": 12.9
+  },
+  {
+   "id": "q13",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(*) AS authorised_not_settled_or_reversed FROM `workspace`.`gold`.`fct_payments` WHERE `authorized_ts` IS NOT NULL AND `settled_ts` IS NULL AND `reversed_ts` IS NULL;",
+   "text": "There are **4,474 payments** that are authorised but have not yet been settled or reversed.",
+   "seconds": 10.7
+  },
+  {
+   "id": "q14",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "WITH daily_spend AS (SELECT `payment_date`, SUM(`amount_eur`) AS spend_eur FROM `workspace`.`gold`.`fct_payments` WHERE `status` <> 'reversed' AND `payment_date` IS NOT NULL GROUP BY `payment_date`) SELECT `payment_date`, spend_eur FROM daily_spend QUALIFY RANK() OVER (ORDER BY spend_eur DESC) = 1",
+   "text": "The day with the **highest spend** was **2026-10-03**, with a total spend of **\u20ac246,129.85**. This is based on all payments where the status was not 'reversed'.",
+   "seconds": 13.0
+  },
+  {
+   "id": "q15",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT d.is_weekend, SUM(f.amount_eur) AS total_spend_eur FROM `workspace`.`gold`.`fct_payments` f JOIN `workspace`.`gold`.`dim_date` d ON f.date_key = d.date_key WHERE f.status <> 'reversed' AND d.is_weekend IS NOT NULL GROUP BY d.is_weekend",
+   "text": "The **total spend in EUR on weekends** is **959,082.46**, while on **weekdays** it is **2,408,192.32**. This shows that spend is significantly higher on weekdays compared to weekends.",
+   "seconds": 10.5
+  },
+  {
+   "id": "q16",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(*) AS joint_accounts FROM `workspace`.`gold`.`dim_account` WHERE `is_joint` = true AND `is_joint` IS NOT NULL",
+   "text": "There are **203 joint accounts** where the account is marked as joint and the value is not null. This count is based on the current data from the account table.",
+   "seconds": 10.8
+  },
+  {
+   "id": "q17",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT COUNT(*) AS payments_missing_master_data FROM `workspace`.`gold`.`fct_payments` f JOIN `workspace`.`gold`.`dim_merchant` m ON f.merchant_key = m.merchant_key WHERE m.has_master_data = false;",
+   "text": "A total of **821 payments** were made to merchants that are missing from the master data (where has_master_data = false). This figure represents all payments to unknown merchants based on the available data.",
+   "seconds": 11.6
+  },
+  {
+   "id": "q18",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT `dim_merchant`.`mcc_description`, SUM(`fct_payments`.`amount_eur`) AS revenue_eur\nFROM `workspace`.`gold`.`fct_payments`\nJOIN `workspace`.`gold`.`dim_merchant` ON `fct_payments`.`merchant_key` = `dim_merchant`.`merchant_key`\nWHERE `fct_payments`.`status` = 'settled' AND `dim_merchant`.`mcc_description` IS NOT NULL\nGROUP BY `dim_merchant`.`mcc_description`\nORDER BY revenue_eur DESC",
+   "text": "The **revenue in EUR per merchant category** ranges from **\u20ac19,484.20** for Public transport up to **\u20ac843,129.37** for Airlines. Some of the top categories by revenue are:\n- **Airlines:** \u20ac843,129.37\n- **Electronics:** \u20ac679,037.63\n- **Clothing:** \u20ac347,974.07\n- **Utilities:** \u20ac317,804.83\n- **Fuel:** \u20ac232,886.05\n\nAirlines and Electronics are the leading categories by settled revenue.",
+   "seconds": 11.0
+  },
+  {
+   "id": "q19",
+   "convention": true,
+   "outcome": "correct",
+   "sql": "SELECT c.age_band, SUM(f.amount_eur) AS spend_eur\nFROM `workspace`.`gold`.`fct_payments` f\nJOIN `workspace`.`gold`.`dim_customer` c ON f.customer_sk = c.customer_sk\nWHERE f.status <> 'reversed' AND c.age_band IS NOT NULL\nGROUP BY c.age_band\nORDER BY spend_eur DESC",
+   "text": "Total spend in EUR by age band is as follows:\n- **35-49**: \u20ac973,866.30\n- **50-64**: \u20ac886,702.45\n- **65+**: \u20ac729,062.07\n- **25-34**: \u20ac603,791.55\n- **18-24**: \u20ac173,852.41\n\nThe **35-49** age band has the highest spend, while **18-24** has the lowest.",
+   "seconds": 11.0
+  },
+  {
+   "id": "q20",
+   "convention": false,
+   "outcome": "correct",
+   "sql": "SELECT `currency`, COUNT(*) AS payment_count, SUM(`amount_eur`) AS total_eur\nFROM `workspace`.`gold`.`fct_payments`\nWHERE `currency` IS NOT NULL\nGROUP BY `currency`",
+   "text": "There were payments made in **four original currencies**. The total number of payments and their worth in EUR for each currency are:\n- **EUR:** 39,065 payments, \u20ac3,176,246.55\n- **USD:** 1,236 payments, \u20ac93,616.92\n- **GBP:** 1,229 payments, \u20ac112,228.12\n- **CHF:** 376 payments, \u20ac32,285.06\n\nMost payments and the highest total value were in EUR.",
+   "seconds": 17.7
+  }
+ ]
+}
