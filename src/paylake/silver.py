@@ -19,6 +19,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
 from paylake.config import Settings
+from paylake.spark import cached, release
 
 EVENT_FIELDS = ["event_id", "payment_id", "account_id", "merchant_id", "event_type", "amount", "currency",
                 "channel", "event_ts"]
@@ -179,11 +180,11 @@ MASTER = {
 
 def build_master(spark: SparkSession, s: Settings, entity: str, batch_date: str) -> dict[str, int]:
     good, bad = MASTER[entity](_bronze_batch(spark, s, entity, batch_date))
-    good = good.cache()
+    good = cached(good)
     _write_batch(spark, good, s.t("silver", entity), batch_date)
     _quarantine(spark, s, entity, bad, F.to_json("_raw"), batch_date)
     stats = {"valid": good.count(), "quarantined": bad.count()}
-    good.unpersist()
+    release(good)
     return stats
 
 
@@ -222,11 +223,11 @@ def build_payment_events(spark: SparkSession, s: Settings, batch_date: str) -> d
     if spark.catalog.tableExists(table):  # drop events already accepted in an *earlier* batch (re-sent)
         seen = spark.table(table).where(F.col("_batch_date") < F.lit(batch_date).cast("date")).select("event_id")
         good = good.join(seen, "event_id", "left_anti")
-    good = good.cache()
+    good = cached(good)
     _write_batch(spark, good, table, batch_date)
     _quarantine(spark, s, "payment_events", bad, F.col("raw"), batch_date)
     stats = {"valid": good.count(), "quarantined": bad.count()}
-    good.unpersist()
+    release(good)
     merge_payments(spark, s, batch_date)
     return stats
 

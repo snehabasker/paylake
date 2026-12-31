@@ -1,0 +1,22 @@
+[
+ {"id":"q01","question":"How many payments are there in total, whatever their status?","sql":"SELECT count(*) FROM {g}.fct_payments"},
+ {"id":"q02","question":"What is our total spend in EUR?","sql":"SELECT sum(amount_eur) FROM {g}.fct_payments WHERE status <> 'reversed'","convention":true},
+ {"id":"q03","question":"What is our total merchant revenue in EUR?","sql":"SELECT sum(amount_eur) FROM {g}.fct_payments WHERE status = 'settled'","convention":true},
+ {"id":"q04","question":"Show the number of payments per channel, all statuses included.","sql":"SELECT channel, count(*) FROM {g}.fct_payments GROUP BY channel"},
+ {"id":"q05","question":"What is the reversal rate per channel, as a percentage with 2 decimals?","sql":"SELECT channel, round(100.0*count_if(status='reversed')/count(*),2) FROM {g}.fct_payments GROUP BY channel","convention":true},
+ {"id":"q06","question":"Which 5 merchants have the highest revenue? Show merchant ID and revenue in EUR.","sql":"SELECT m.merchant_id, sum(f.amount_eur) r FROM {g}.fct_payments f JOIN {g}.dim_merchant m USING (merchant_key) WHERE f.status='settled' GROUP BY 1 ORDER BY r DESC LIMIT 5","convention":true},
+ {"id":"q07","question":"How many customers do we have?","sql":"SELECT count(DISTINCT customer_id) FROM {g}.dim_customer","convention":true},
+ {"id":"q08","question":"How many customers currently live in each city?","sql":"SELECT city, count(*) FROM {g}.dim_customer WHERE is_current GROUP BY city","convention":true},
+ {"id":"q09","question":"How many customers have changed city or segment at least once?","sql":"SELECT count(DISTINCT customer_id) FROM {g}.dim_customer WHERE version > 1"},
+ {"id":"q10","question":"Show spend in EUR by customer segment at the time of payment.","sql":"SELECT c.segment, sum(f.amount_eur) FROM {g}.fct_payments f JOIN {g}.dim_customer c USING (customer_sk) WHERE f.status<>'reversed' GROUP BY 1","convention":true},
+ {"id":"q11","question":"Show spend in EUR by the city where customers live today, not where they lived when they paid.","sql":"SELECT n.city, sum(f.amount_eur) FROM {g}.fct_payments f JOIN {g}.dim_customer c USING (customer_sk) JOIN {g}.dim_customer n ON n.customer_id=c.customer_id AND n.is_current WHERE f.status<>'reversed' GROUP BY 1","convention":true},
+ {"id":"q12","question":"What is the average number of hours from authorisation to settlement, per channel, with 1 decimal?","sql":"SELECT channel, round(avg(hours_to_settle),1) FROM {g}.fct_payments GROUP BY 1"},
+ {"id":"q13","question":"How many payments are authorised but not yet settled or reversed?","sql":"SELECT count(*) FROM {g}.fct_payments WHERE status='authorized'"},
+ {"id":"q14","question":"Which day had the highest spend? Show the date and the spend in EUR.","sql":"SELECT payment_date, sum(amount_eur) s FROM {g}.fct_payments WHERE status<>'reversed' GROUP BY 1 ORDER BY s DESC LIMIT 1","convention":true},
+ {"id":"q15","question":"Compare total spend in EUR on weekends versus weekdays.","sql":"SELECT d.is_weekend, sum(f.amount_eur) FROM {g}.fct_payments f JOIN {g}.dim_date d USING (date_key) WHERE f.status<>'reversed' GROUP BY 1","convention":true,"measure_only":true},
+ {"id":"q16","question":"How many joint accounts are there?","sql":"SELECT count(*) FROM {g}.dim_account WHERE is_joint"},
+ {"id":"q17","question":"How many payments went to merchants missing from our master data?","sql":"SELECT count(*) FROM {g}.fct_payments f JOIN {g}.dim_merchant m USING (merchant_key) WHERE NOT m.has_master_data"},
+ {"id":"q18","question":"What is the revenue in EUR per merchant category?","sql":"SELECT m.mcc_description, sum(f.amount_eur) FROM {g}.fct_payments f JOIN {g}.dim_merchant m USING (merchant_key) WHERE f.status='settled' GROUP BY 1","convention":true},
+ {"id":"q19","question":"Show spend in EUR by age band.","sql":"SELECT c.age_band, sum(f.amount_eur) FROM {g}.fct_payments f JOIN {g}.dim_customer c USING (customer_sk) WHERE f.status<>'reversed' GROUP BY 1","convention":true},
+ {"id":"q20","question":"How many payments were made in each original currency, and what were they worth in EUR? Include all statuses.","sql":"SELECT currency, count(*), sum(amount_eur) FROM {g}.fct_payments GROUP BY 1"}
+]

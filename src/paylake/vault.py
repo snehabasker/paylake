@@ -20,6 +20,7 @@ from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 from paylake.config import Settings
+from paylake.spark import cached, release
 
 SRC_CORE = "core_banking"
 SRC_SWITCH = "card_switch"
@@ -72,13 +73,13 @@ def _lnk_hk(link: Link) -> str:
 
 # --- generic loaders ----------------------------------------------------------------------------------------
 def _append(spark: SparkSession, df: DataFrame, table: str) -> int:
-    df = df.cache()
+    df = cached(df)
     n = df.count()
     if not spark.catalog.tableExists(table):
         df.write.format("delta").saveAsTable(table)
     elif n:
         df.write.format("delta").mode("append").saveAsTable(table)
-    df.unpersist()
+    release(df)
     return n
 
 

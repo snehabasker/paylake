@@ -19,6 +19,7 @@ from pyspark.sql import functions as F
 
 from paylake.config import Settings
 from paylake.generate import MCC
+from paylake.spark import cached, release
 
 HIGH_DATE = "9999-12-31 00:00:00"
 # Fixed reference rates for the demo (EUR per unit). A real platform would join a daily FX rate table.
@@ -171,8 +172,8 @@ def fct_payments(spark: SparkSession, s: Settings, dim_cust: DataFrame, dim_acc:
 
 
 def build_all(spark: SparkSession, s: Settings) -> dict[str, int]:
-    dc, da = dim_customer(spark, s).cache(), dim_account(spark, s).cache()
-    fct = fct_payments(spark, s, dc, da).cache()
+    dc, da = cached(dim_customer(spark, s)), cached(dim_account(spark, s))
+    fct = cached(fct_payments(spark, s, dc, da))
     bounds = fct.agg(F.min("payment_date"), F.max("payment_date")).first()
     tables = {
         "dim_customer": dc,
@@ -187,5 +188,5 @@ def build_all(spark: SparkSession, s: Settings) -> dict[str, int]:
     _overwrite(fct, s.t("gold", "fct_payments"), partition_by="payment_date")
     out["fct_payments"] = spark.table(s.t("gold", "fct_payments")).count()
     for df in (dc, da, fct):
-        df.unpersist()
+        release(df)
     return out
